@@ -695,7 +695,7 @@ def analyze_data(dataframes, start_year=None, end_year=None):
     # Apply year filter if specified
     if all_data is not None and (start_year is not None or end_year is not None):
         if 'hour' in all_data.columns:
-            all_data['year_temp'] = pd.to_datetime(all_data['hour']).dt.year
+            all_data['year_temp'] = pd.to_datetime(all_data['hour'], format='mixed').dt.year
             rows_before = len(all_data)
             mask = pd.Series([True] * len(all_data), index=all_data.index)
             if start_year is not None:
@@ -727,7 +727,7 @@ def analyze_data(dataframes, start_year=None, end_year=None):
     available_years = []
     if all_data is not None and 'hour' in all_data.columns:
         try:
-            all_data['hour_parsed'] = pd.to_datetime(all_data['hour'])
+            all_data['hour_parsed'] = pd.to_datetime(all_data['hour'], format='mixed')
             all_data['year'] = all_data['hour_parsed'].dt.year
             available_years = sorted(all_data['year'].unique().tolist())
             analysis['available_years'] = available_years
@@ -1023,14 +1023,14 @@ def analyze_data(dataframes, start_year=None, end_year=None):
             # Calculate busiest/quietest hours for this file if hour data exists
             if 'hour' in file_data.columns:
                 if 'hour_parsed' not in file_data.columns:
-                    file_data['hour_parsed'] = pd.to_datetime(file_data['hour'])
+                    file_data['hour_parsed'] = pd.to_datetime(file_data['hour'], format='mixed')
                 busy_quiet = calculate_busy_quiet_hours(file_data)
                 copy_busy_quiet_metrics(file_stats, busy_quiet)
             
             # Generate year-based statistics for this file
             if 'hour' in file_data.columns:
                 try:
-                    file_data['hour_parsed'] = pd.to_datetime(file_data['hour'])
+                    file_data['hour_parsed'] = pd.to_datetime(file_data['hour'], format='mixed')
                     file_data['year'] = file_data['hour_parsed'].dt.year
                     file_years = sorted(file_data['year'].unique().tolist())
                     
@@ -1188,7 +1188,7 @@ def aggregate_time_series(data, threshold=500):
     
     # Aggregate by date instead of hour
     data_copy = data.copy()
-    data_copy['date'] = pd.to_datetime(data_copy['hour_parsed']).dt.date
+    data_copy['date'] = pd.to_datetime(data_copy['hour_parsed'], format='mixed').dt.date
     return data_copy.groupby('date', as_index=False).agg({
         'hour': 'first',  # Keep first hour of the day for display
         'hour_parsed': 'first'
@@ -1232,7 +1232,7 @@ def generate_chart_data(dataframes, min_scans=10, skip_detailed=False, max_proje
         filtered_dataframes = {}
         for fname, df in dataframes.items():
             if 'hour' in df.columns:
-                year_col = pd.to_datetime(df['hour'], errors='coerce').dt.year
+                year_col = pd.to_datetime(df['hour'], format='mixed', errors='coerce').dt.year
                 mask = pd.Series([True] * len(df), index=df.index)
                 if start_year is not None:
                     mask = mask & (year_col >= start_year)
@@ -1276,7 +1276,7 @@ def generate_chart_data(dataframes, min_scans=10, skip_detailed=False, max_proje
                 print("Parsing time data...")
                 # Check if we already have hour_parsed and year from analysis phase
                 if 'hour_parsed' not in all_data.columns:
-                    all_data['hour_parsed'] = pd.to_datetime(all_data['hour'])
+                    all_data['hour_parsed'] = pd.to_datetime(all_data['hour'], format='mixed')
                 if 'year' not in all_data.columns:
                     all_data['year'] = all_data['hour_parsed'].dt.year
                     
@@ -1743,7 +1743,7 @@ def generate_chart_data(dataframes, min_scans=10, skip_detailed=False, max_proje
                     # Parse time data for this file
                     file_data = df.copy()
                     if 'hour_parsed' not in file_data.columns:
-                        file_data['hour_parsed'] = pd.to_datetime(file_data['hour'])
+                        file_data['hour_parsed'] = pd.to_datetime(file_data['hour'], format='mixed')
                     file_data_sorted = file_data.sort_values('hour_parsed')
                     
                     # Generate time series for this file
@@ -1887,7 +1887,7 @@ def generate_sph_data(all_data, capacity_sph=None, sph_warning_pct=80):
         if iso:
             return iso
         try:
-            return pd.to_datetime(str(hour_val)).strftime('%Y-%m-%d %H:%M:%S')
+            return pd.to_datetime(str(hour_val), format='mixed').strftime('%Y-%m-%d %H:%M:%S')
         except Exception:
             return str(hour_val)
 
@@ -1945,13 +1945,20 @@ def generate_sph_data(all_data, capacity_sph=None, sph_warning_pct=80):
                 status = 'BREACH' if sph_val >= capacity_sph else 'WARNING'
                 pct = round(sph_val / capacity_sph * 100, 1)
 
-                # Extract pre-computed project breakdown for this hour
-                try:
-                    # Use .xs() for multi-index cross-section lookup
-                    all_proj_for_hour = hour_project_counts.xs(hour_val, level=0)
-                    total_project_count = int(len(all_proj_for_hour))
-                    proj_series = all_proj_for_hour.sort_values(ascending=False).head(10)
-                except (KeyError, AttributeError):
+                # Extract pre-computed project breakdown for this hour.
+                # xs() raises TypeError when the series index isn't a MultiIndex,
+                # which happens when projectName is missing or the groupby produced
+                # an empty series — guard the lookup so a single bad hour doesn't
+                # abort the whole SPH report.
+                if isinstance(hour_project_counts.index, pd.MultiIndex):
+                    try:
+                        all_proj_for_hour = hour_project_counts.xs(hour_val, level=0)
+                        total_project_count = int(len(all_proj_for_hour))
+                        proj_series = all_proj_for_hour.sort_values(ascending=False).head(10)
+                    except (KeyError, AttributeError):
+                        proj_series = pd.Series(dtype=int)
+                        total_project_count = 0
+                else:
                     proj_series = pd.Series(dtype=int)
                     total_project_count = 0
 
@@ -2053,7 +2060,7 @@ def generate_project_scan_counts_data(dataframes, start_year=None, end_year=None
     if 'hour' in all_data.columns:
         print("  Parsing dates...")
         try:
-            all_data['hour_parsed'] = pd.to_datetime(all_data['hour'])
+            all_data['hour_parsed'] = pd.to_datetime(all_data['hour'], format='mixed')
             
             # Apply year filter if specified
             if start_year is not None or end_year is not None:
