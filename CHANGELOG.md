@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Show project choices without relying on browser-native search suggestions, which can
   appear empty in Chrome.
+- Date the matching unreleased changelog entry after a successful PyPI upload.
 - Use the same sampled hours for all, successful, and failed scan time series in the
   aggregate and per-year views, retaining the hours previously sampled for each status.
   Sampling can still omit peaks.

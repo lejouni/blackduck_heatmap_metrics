@@ -45,6 +45,7 @@ bdmetrics --download \
 - [CSV Data Format](#csv-data-format)
 - [Report Features](#report-features)
 - [How It Works](#how-it-works)
+- [Releasing](#releasing)
 - [Output Files](#output-files)
 - [Customization](#customization)
 - [Browser Compatibility](#browser-compatibility)
@@ -703,6 +704,15 @@ blackduck_heatmap_metrics/
    - Samples time-series and scan-type evolution data for large datasets; point counts vary by series
 6. **Template Rendering**: Jinja2 combines data with selected template (full or simple)
 7. **Output**: Generates a timestamped HTML file with embedded charts and interactive file selector (when multiple CSVs)
+
+## Releasing
+
+After a successful PyPI upload, `release.ps1` dates the matching
+`## [version] - Unreleased` heading in `CHANGELOG.md`. Missing or ambiguous headings
+produce a warning without stopping the release. TestPyPI uploads, `-NoUpload`, and
+`-DryRun` do not change the date. The date is added after the package is built;
+commit the updated changelog separately, as it is not included in the already-built
+package or automatically committed to a Git tag.
 
 ## Customization
 

@@ -5,7 +5,8 @@
 .DESCRIPTION
   - Bumps the version in pyproject.toml (major/minor/patch or explicit version).
   - Builds wheel and sdist into dist/ using `python -m build`.
-  - Uploads to TestPyPI by default via `twine upload` (or to PyPI if selected).
+  - Uploads to PyPI by default via `twine upload` (or to TestPyPI if selected).
+  - Dates the matching unreleased changelog entry after a successful PyPI upload.
   - Optionally creates a temporary venv to pip install from the target index and verifies the CLI.
 
 .PARAMETER Part
@@ -167,6 +168,38 @@ function Set-ProjectVersion {
   }
 }
 
+function Set-ChangelogReleaseDate {
+  param([string]$ChangelogPath, [string]$Version)
+
+  if (-not (Test-Path -LiteralPath $ChangelogPath -PathType Leaf)) {
+    Write-Warning "Changelog not found at $ChangelogPath; release $Version was not dated."
+    return
+  }
+
+  $bytes = [System.IO.File]::ReadAllBytes($ChangelogPath)
+  $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+  $content = [System.IO.File]::ReadAllText($ChangelogPath, [System.Text.Encoding]::UTF8)
+  $pattern = '(?mi)^(?<prefix>##[ \t]+\[' + [regex]::Escape($Version) + '\][ \t]*-[ \t]*)Unreleased(?=[ \t]*\r?$)'
+  $matches = [regex]::Matches($content, $pattern)
+  if ($matches.Count -ne 1) {
+    Write-Warning "Expected one unreleased changelog heading for version $Version; found $($matches.Count). No date was changed."
+    return
+  }
+
+  $releaseDate = Get-Date -Format 'yyyy-MM-dd'
+  if ($DryRun) {
+    Write-Host "[DRY-RUN] Would date changelog version $Version as $releaseDate" -ForegroundColor Yellow
+    return
+  }
+
+  $match = $matches[0]
+  $index = $match.Index + $match.Groups['prefix'].Length
+  $updated = $content.Remove($index, 'Unreleased'.Length).Insert($index, $releaseDate)
+  $encoding = New-Object System.Text.UTF8Encoding($hasBom)
+  [System.IO.File]::WriteAllText($ChangelogPath, $updated, $encoding)
+  Write-Host "Dated changelog version $Version as $releaseDate" -ForegroundColor Green
+}
+
 function Update-Version {
   param([string]$Current, [string]$Part)
   $a = $Current.Split('.') | ForEach-Object {[int]$_}
@@ -298,6 +331,9 @@ if (-not $NoUpload) {
       if ($TwineUsername) { Remove-Item Env:TWINE_USERNAME -ErrorAction SilentlyContinue }
       if ($cleanuppw) { Remove-Item Env:TWINE_PASSWORD -ErrorAction SilentlyContinue }
     }
+  }
+  if ($Repository -eq 'pypi') {
+    Set-ChangelogReleaseDate -ChangelogPath (Join-Path $root 'CHANGELOG.md') -Version $nextVersion
   }
 } else {
   Write-Host "Skipping upload (NoUpload set)." -ForegroundColor Yellow
