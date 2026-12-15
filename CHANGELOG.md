@@ -11,10 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Embed Plotly in full and simple reports so charts can load without access to the CDN.
 - Show scan counts and scan sizes on separate axes, with scan sizes always displayed in MB
   (1 MB = 1,048,576 bytes).
-- Add an always-visible **All Projects** control that clears the project filter without
-  resetting the other filters.
+- Use one searchable project picker with an **All Projects** option that clears the
+  project filter without resetting the other filters; support keyboard navigation and
+  file-specific project lists.
 
 ### Fixed
+- Show project choices without relying on browser-native search suggestions, which can
+  appear empty in Chrome.
 - Use the same sampled hours for all, successful, and failed scan time series in the
   aggregate and per-year views, retaining the hours previously sampled for each status.
   Sampling can still omit peaks.

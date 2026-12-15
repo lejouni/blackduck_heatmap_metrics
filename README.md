@@ -591,7 +591,11 @@ Each card displays a small `ⓘ` info icon that shows a descriptive tooltip on h
   - Dynamically updates charts and statistics based on selection, subject to the time-series limitations below
   - Useful for comparing different Black Duck SCA instances or environments
 - **Year Selector**: Filter data by year — affects scan activity, top projects (by scan count and by time block), scan type distribution, and the SPH chart/cards/flagged-hours table, subject to the time-series limitations below
-- **Project Search**: Type-ahead project search with dynamic filtering; select **All Projects** to clear only the project filter
+- **Project Search**: Use the single searchable project picker to select a project.
+  - Click the field or its arrow to open the list, then type to filter project names.
+  - **All Projects** remains in the list while searching and clears only the project filter.
+  - Use the arrow keys and Enter to select an option, or Escape to close the list.
+  - When a file is selected, the list contains projects from that file.
 - **Clear Filters**: Reset all filters to show aggregated data across all files
 
 **Simple Report** (generated with `--simple` flag):
