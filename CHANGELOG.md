@@ -5,7 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.25] - Unreleased
+## [0.1.26] - Unreleased
+
+### Fixed
+- Date the matching unreleased changelog entry after a successful PyPI upload.
+
+## [0.1.25] - 2026-12-15
 
 ### Changed
 - Embed Plotly in full and simple reports so charts can load without access to the CDN.
@@ -18,7 +23,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Show project choices without relying on browser-native search suggestions, which can
   appear empty in Chrome.
-- Date the matching unreleased changelog entry after a successful PyPI upload.
 - Use the same sampled hours for all, successful, and failed scan time series in the
   aggregate and per-year views, retaining the hours previously sampled for each status.
   Sampling can still omit peaks.
