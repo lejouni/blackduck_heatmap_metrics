@@ -202,8 +202,8 @@ bdmetrics "path/to/data.zip" --project-group "Demo" --bd-url "https://your-serve
 # Recommended for large datasets (reduces file size by ~36%)
 bdmetrics "path/to/data.zip" --skip-detailed
 
-# Generate simplified report without interactive filters
-# Creates a smaller file that loads faster (no dynamic filtering)
+# Generate a simplified report with year filtering
+# Creates a smaller file that loads faster
 bdmetrics "path/to/data.zip" --simple
 
 # Combine options for optimal performance with large datasets
@@ -269,7 +269,7 @@ multi-instance-data.zip
 **Report behavior:**
 - **Default view (All Files)**: Shows aggregated 73,000 total scans
 - **File dropdown selection**: Choose "production-blackduck.csv" → Shows only 50,000 scans
-- **Charts update**: All visualizations filter to the selected instance
+- **Charts update**: Many visualizations filter to the selected instance; see the time-series limitations below
 - **Cross-instance comparison**: Switch between files to compare metrics
 
 ### Choosing the Right Report Type
@@ -284,8 +284,8 @@ multi-instance-data.zip
 **Use Simple Report (`--simple`)** when you need:
 - ✅ Fastest page load times
 - ✅ Smaller file size for sharing
-- ✅ Static overview of all data
-- ✅ No JavaScript complexity
+- ✅ Overview with optional year filtering
+- ✅ Fewer global filters
 - 📊 Ideal for: Reports, presentations, email attachments, archiving
 
 **Example decision matrix:**
@@ -368,7 +368,7 @@ For large datasets with thousands of projects:
 - Use `--start-year` to exclude historical data before a specific year (e.g., `--start-year 2020`)
 - Use `--end-year` to exclude data after a specific year (e.g., `--end-year 2024`); combine with `--start-year` for a year range
 - Use `--project-group` to analyze only projects within a specific Black Duck project group
-- Use `--simple` to generate a simplified report without interactive filters (smaller file size, faster loading)
+- Use `--simple` to generate a simplified report with year filtering (smaller file size, faster loading)
 - Example: Dataset with 37,706 projects → 7,261 projects (--min-scans 100) → 282 MB vs 456 MB baseline
 
 ### Command-Line Options Reference
@@ -380,7 +380,7 @@ For large datasets with thousands of projects:
 | `--min-scans` | Integer | `10` | Minimum scans for project to appear in trend charts |
 | `--max-projects` | Integer | `1000` | Max projects in trend charts; use `0` for no limit (see performance note) |
 | `--skip-detailed` | Flag | `False` | Skip year+project charts (reduces file size ~36%) |
-| `--simple` | Flag | `False` | Generate simplified report without interactive filters |
+| `--simple` | Flag | `False` | Generate simplified report with year filtering |
 | `--start-year` | Integer | None | Filter data from this year onwards (e.g., `2020`) |
 | `--end-year` | Integer | None | Filter data up to and including this year (e.g., `2024`) |
 | `--project-group` | String | None | Filter by Black Duck project group (includes all nested sub-groups) |
@@ -499,7 +499,7 @@ Running the `bdmetrics` command will:
 2. Analyze Black Duck scan metrics
 3. Generate an interactive HTML report:
    - **By default**: Full report with all interactive filters (file, year, project): `report_YYYYMMDD_HHMMSS.html`
-   - **With `--simple`**: Simplified report without filters (smaller, faster): `report_YYYYMMDD_HHMMSS.html`
+   - **With `--simple`**: Simplified report with year filtering (smaller, faster): `report_YYYYMMDD_HHMMSS.html`
    - **With `--project-group`**: Report includes project group name: `report_YYYYMMDD_HHMMSS_<group-name>.html`
 
 ## CSV Data Format
@@ -547,7 +547,7 @@ The generated HTML dashboard includes:
 Each run generates **one report** based on your selection:
 - **Full Report** (default): Interactive report with complete filtering capabilities (file, year, project)
   - Filename: `report_YYYYMMDD_HHMMSS.html` or `report_YYYYMMDD_HHMMSS_<project-group>.html`
-- **Simple Report** (with `--simple` flag): Lightweight report without interactive filters
+- **Simple Report** (with `--simple` flag): Lightweight report with a year filter
   - Filename: Same as full report
   - Faster loading, smaller file size, ideal for sharing
 
@@ -556,9 +556,9 @@ Each run generates **one report** based on your selection:
 | Feature | Full Report | Simple Report (`--simple`) |
 |---------|-------------|---------------------------|
 | **File filter** | ✅ Dropdown (multi-instance support) | ❌ Not available |
-| **Year filter** | ✅ Interactive dropdown | ❌ Not available |
+| **Year filter** | ✅ Interactive dropdown | ✅ Interactive dropdown |
 | **Project search** | ✅ Type-ahead search | ❌ Not available |
-| **Dynamic chart updates** | ✅ Real-time filtering | ❌ Static data |
+| **Dynamic chart updates** | ✅ Real-time filtering | ✅ Year filtering |
 | **Charts included** | ✅ All charts | ✅ All charts |
 | **Summary statistics** | ✅ Aggregated + per-instance | ✅ Aggregated only |
 | **File size** | Larger | Smaller |
@@ -588,23 +588,23 @@ Each card displays a small `ⓘ` info icon that shows a descriptive tooltip on h
 - **File Selector**: Dropdown to filter by specific CSV file (Black Duck instance)
   - Shows "All Files" by default (aggregated view)
   - Lists each CSV file individually when multiple files are present
-  - Dynamically updates all charts and statistics based on selection
+  - Dynamically updates charts and statistics based on selection, subject to the time-series limitations below
   - Useful for comparing different Black Duck SCA instances or environments
-- **Year Selector**: Filter all data and charts by year — affects scan activity, top projects (by scan count and by time block), scan type distribution, and the SPH chart/cards/flagged-hours table
-- **Project Search**: Type-ahead project search with dynamic filtering
+- **Year Selector**: Filter data by year — affects scan activity, top projects (by scan count and by time block), scan type distribution, and the SPH chart/cards/flagged-hours table, subject to the time-series limitations below
+- **Project Search**: Type-ahead project search with dynamic filtering; select **All Projects** to clear only the project filter
 - **Clear Filters**: Reset all filters to show aggregated data across all files
 
 **Simple Report** (generated with `--simple` flag):
-- No interactive filters
-- Static view of all data
+- Year filter when year data is available; no global file, project, or status filter
 - Smaller file size and faster page load
 
 ### Charts and Visualizations
 
 1. **Scan Activity Over Time**
    - Line chart showing number of scans over time (uses `scanCount.sum()` per hour bucket, not row count)
-   - Total scan size trends
-   - Filters by year, project, and file
+   - Total scan size trends, shown in MB (1 MB = 1,048,576 bytes)
+   - With all files and projects selected, all, successful, and failed series use the same sampled hours for the aggregate and each year; hours without matching scans show zero when that status has data. Sampling can still omit peaks.
+   - File-specific series ignore year and status; project-specific series omit scan size, and year-plus-project series ignore status.
 
 2. **Top Projects by Scan Count**
    - Horizontal bar chart of top 20 projects
@@ -675,7 +675,7 @@ blackduck_heatmap_metrics/
 │   ├── cli.py                   # Command-line interface
 │   └── templates/
 │       ├── template.html        # Full report template (interactive filters)
-│       └── template_simple.html # Simple report template (no filters)
+│       └── template_simple.html # Simple report template (year filter)
 ├── setup.py                     # Package installation script
 ├── pyproject.toml               # Project metadata
 ├── requirements.txt             # Python dependencies
@@ -696,7 +696,7 @@ blackduck_heatmap_metrics/
 5. **Chart Generation**: Prepares optimized data structures for Plotly visualizations
    - Applies min-scans threshold to filter low-activity projects
    - Optionally skips year+project combinations for performance
-   - Reduces data sampling for large datasets (time series: 200 points, scan type evolution: 100 points)
+   - Samples time-series and scan-type evolution data for large datasets; point counts vary by series
 6. **Template Rendering**: Jinja2 combines data with selected template (full or simple)
 7. **Output**: Generates a timestamped HTML file with embedded charts and interactive file selector (when multiple CSVs)
 
@@ -705,7 +705,7 @@ blackduck_heatmap_metrics/
 ### Template Styling
 Edit templates in `blackduck_metrics/templates/`:
 - `template.html` - Full report with interactive filters
-- `template_simple.html` - Simple report without filters
+- `template_simple.html` - Simple report with year filtering
 - Customize: Color scheme (blue gradient), chart types, layouts, summary cards, fonts
 
 ### Data Analysis
@@ -751,7 +751,7 @@ bdmetrics "data.zip" -o reports
 
 ### Report Characteristics
 All generated reports are:
-- Standalone HTML files (no external dependencies except Plotly CDN)
+- Standalone HTML files; full and simple reports embed Plotly, so charts do not need an internet connection
 - Self-contained with embedded data and charts
 - Shareable - can be opened directly in any modern browser
 - Single file per execution (either full or simple, based on flags)
@@ -770,14 +770,14 @@ Requires JavaScript enabled for interactive features.
 
 **No charts showing**
 - Check browser console (F12) for JavaScript errors
-- Ensure Plotly CDN is accessible
+- Regenerate older reports to embed Plotly rather than loading it from the CDN
 - Verify CSV data has the expected columns
 
 **Charts show "No trend data for this project (project has less than X scans)"**
 - This is normal for projects with few scans
 - Adjust `--min-scans` threshold if needed (default: 10)
 - In full reports, click "Clear Filters" to see all data
-- Simple reports show all data without filtering
+- Simple reports do not include a global project filter
 
 **Charts not updating after filter selection**
 - Ensure JavaScript is enabled
@@ -790,14 +790,14 @@ Requires JavaScript enabled for interactive features.
 - This is normal for optimized reports
 
 **Report file too large**
-- Use `--simple` to generate a report without interactive filters (significantly smaller)
+- Use `--simple` to generate a report with fewer global filters (significantly smaller)
 - Use `--min-scans 50` or higher to reduce projects in charts
 - Use `--skip-detailed` to skip year+project combinations (~36% size reduction)
 - Use `--start-year` to exclude historical data
 - Example: 456 MB → 282 MB with --min-scans 100 --skip-detailed
 
 **Filters not available or working**
-- If using `--simple` flag, filters are not included by design (use default mode for filters)
+- Simple reports include a year filter but not global file, project, or status filters
 - In full reports, ensure JavaScript is enabled
 - Ensure `hour` column contains valid timestamps
 - Check that data spans multiple years for year filtering

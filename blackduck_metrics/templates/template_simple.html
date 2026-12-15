@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Heatmap Metrics Analysis Report</title>
-    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script>{{ plotly_js }}</script>
     <script>
         // Forward declarations for functions called by inline event handlers
         // These will be properly defined in the main script block later
@@ -910,6 +910,28 @@
             }
         }
         
+        function prepareTimeSeriesTraces(timeSeriesData) {
+            const sizeUnit = 'MB';
+            const sizeDivisor = 1024 * 1024;
+
+            return {
+                sizeUnit: sizeUnit,
+                traces: timeSeriesData.map(function(chart) {
+                    const isSizeSeries = chart.name === 'Total Scan Size Over Time';
+                    return {
+                        x: chart.x,
+                        y: isSizeSeries ? chart.y.map(value => value / sizeDivisor) : chart.y,
+                        type: 'scatter',
+                        mode: 'lines+markers',
+                        name: chart.name,
+                        yaxis: isSizeSeries ? 'y2' : 'y',
+                        hovertemplate: isSizeSeries ? '%{y:.2f} ' + sizeUnit + '<extra></extra>' : '%{y:.0f} scans<extra></extra>',
+                        line: { width: 2 }
+                    };
+                })
+            };
+        }
+
         function updateTimeSeriesChart(selectedYear) {
             if (!chartData || !chartData.time_series) return;
             
@@ -922,21 +944,19 @@
             }
             
             if (timeSeriesData.length > 0) {
-                const traces = timeSeriesData.map(function(chart) {
-                    return {
-                        x: chart.x,
-                        y: chart.y,
-                        type: 'scatter',
-                        mode: 'lines+markers',
-                        name: chart.name,
-                        line: { width: 2 }
-                    };
-                });
+                const preparedChart = prepareTimeSeriesTraces(timeSeriesData);
+                const traces = preparedChart.traces;
                 
                 const layout = {
                     title: 'Scan Activity Over Time',
                     xaxis: { title: 'Time', tickangle: -45 },
-                    yaxis: { title: 'Count/Size' },
+                    yaxis: { title: 'Scan count' },
+                    yaxis2: {
+                        title: 'Scan size (' + preparedChart.sizeUnit + ')',
+                        overlaying: 'y',
+                        side: 'right',
+                        rangemode: 'tozero'
+                    },
                     hovermode: 'closest',
                     showlegend: true,
                     height: 500
@@ -1170,21 +1190,19 @@
             
             // Time series chart
             if (chartData && chartData.time_series && chartData.time_series.length > 0) {
-                const traces = chartData.time_series.map(function(chart) {
-                    return {
-                        x: chart.x,
-                        y: chart.y,
-                        type: 'scatter',
-                        mode: 'lines+markers',
-                        name: chart.name,
-                        line: { width: 2 }
-                    };
-                });
+                const preparedChart = prepareTimeSeriesTraces(chartData.time_series);
+                const traces = preparedChart.traces;
                 
                 const layout = {
                     title: 'Scan Activity Over Time',
                     xaxis: { title: 'Time', tickangle: -45 },
-                    yaxis: { title: 'Count/Size' },
+                    yaxis: { title: 'Scan count' },
+                    yaxis2: {
+                        title: 'Scan size (' + preparedChart.sizeUnit + ')',
+                        overlaying: 'y',
+                        side: 'right',
+                        rangemode: 'tozero'
+                    },
                     hovermode: 'closest',
                     showlegend: true,
                     height: 500

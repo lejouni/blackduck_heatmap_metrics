@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Heatmap Metrics Analysis Report</title>
-    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" crossorigin="anonymous"></script>
+    <script>{{ plotly_js }}</script>
     <script>
         // Fallback error message if Plotly fails to load
         window.addEventListener('load', function() {
@@ -13,11 +13,7 @@
                     var errorDiv = document.createElement('div');
                     errorDiv.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #ff4444; color: white; padding: 20px; border-radius: 8px; z-index: 10000; max-width: 600px; box-shadow: 0 4px 8px rgba(0,0,0,0.3);';
                     errorDiv.innerHTML = '<strong>⚠️ Charts Cannot Load</strong><br><br>' +
-                        'The Plotly library failed to load. This commonly happens on Safari when opening local HTML files.<br><br>' +
-                        '<strong>Solutions:</strong><br>' +
-                        '1. Use Chrome or Firefox instead<br>' +
-                        '2. Host the file on a web server<br>' +
-                        '3. In Safari: Develop menu → Disable Local File Restrictions';
+                        'The embedded Plotly library failed to load. Check the browser console for details and try regenerating the report.';
                     document.body.appendChild(errorDiv);
                 }
             }, 2000);
@@ -424,11 +420,12 @@
                         style="padding: 8px 15px; font-size: 1em; border-radius: 5px; border: 2px solid white; background: white; color: #667eea; min-width: 250px; max-width: 300px;"
                     >
                     <datalist id="projectList">
-                        <option value="all">All Projects</option>
+                        <option value="All Projects">All Projects</option>
                         {% for project in analysis.available_projects %}
                         <option value="{{ project }}">{{ project }}</option>
                         {% endfor %}
                     </datalist>
+                    <button id="clearProjectFilter" type="button" onclick="document.getElementById('projectFilterInput').value = ''; applyProjectFilter();" style="padding: 8px 15px; font-size: 1em; border-radius: 5px; border: 2px solid white; background: white; color: #667eea; cursor: pointer;">All Projects</button>
                 </div>
                 {% endif %}
                 <div>
@@ -1308,7 +1305,7 @@
             }
             
             // Update the datalist
-            projectList.innerHTML = '<option value="all">All Projects</option>' + 
+            projectList.innerHTML = '<option value="All Projects">All Projects</option>' +
                 projectsToShow.map(p => `<option value="${p}">${p}</option>`).join('');
             
             // Clear current project filter input if the selected project is not in the new list
@@ -1747,6 +1744,28 @@
             }, 100);
         }
         
+        function prepareTimeSeriesTraces(timeSeriesData) {
+            const sizeUnit = 'MB';
+            const sizeDivisor = 1024 * 1024;
+
+            return {
+                sizeUnit: sizeUnit,
+                traces: timeSeriesData.map(function(chart) {
+                    const isSizeSeries = chart.name === 'Total Scan Size Over Time';
+                    return {
+                        x: chart.x,
+                        y: isSizeSeries ? chart.y.map(value => value / sizeDivisor) : chart.y,
+                        type: 'scatter',
+                        mode: 'lines+markers',
+                        name: chart.name,
+                        yaxis: isSizeSeries ? 'y2' : 'y',
+                        hovertemplate: isSizeSeries ? '%{y:.2f} ' + sizeUnit + '<extra></extra>' : '%{y:.0f} scans<extra></extra>',
+                        line: { width: 2 }
+                    };
+                })
+            };
+        }
+
         function updateTimeSeriesChart(selectedYear, selectedProject, selectedFile, selectedStatus) {
             selectedFile = selectedFile || 'all';
             selectedStatus = selectedStatus || 'all';
@@ -1809,16 +1828,8 @@
             
             // Update the chart
             if (timeSeriesData.length > 0) {
-                const traces = timeSeriesData.map(function(chart) {
-                    return {
-                        x: chart.x,
-                        y: chart.y,
-                        type: 'scatter',
-                        mode: 'lines+markers',
-                        name: chart.name,
-                        line: { width: 2 }
-                    };
-                });
+                const preparedChart = prepareTimeSeriesTraces(timeSeriesData);
+                const traces = preparedChart.traces;
                 
                 // Dynamic title based on status
                 let titleSuffix = '';
@@ -1831,7 +1842,13 @@
                 const layout = {
                     title: 'Scan Activity Over Time' + titleSuffix,
                     xaxis: { title: 'Time', tickangle: -45 },
-                    yaxis: { title: 'Count/Size' },
+                    yaxis: { title: 'Scan count' },
+                    yaxis2: {
+                        title: 'Scan size (' + preparedChart.sizeUnit + ')',
+                        overlaying: 'y',
+                        side: 'right',
+                        rangemode: 'tozero'
+                    },
                     hovermode: 'closest',
                     showlegend: true,
                     height: 500
@@ -2220,21 +2237,19 @@
                 // Render critical charts immediately (visible on load)
                 // Time series chart - render immediately as it's on the default tab
                 if (chartData && chartData.time_series && chartData.time_series.length > 0) {
-                    const traces = chartData.time_series.map(function(chart) {
-                        return {
-                            x: chart.x,
-                            y: chart.y,
-                            type: 'scatter',
-                            mode: 'lines+markers',
-                            name: chart.name,
-                            line: { width: 2 }
-                        };
-                    });
+                    const preparedChart = prepareTimeSeriesTraces(chartData.time_series);
+                    const traces = preparedChart.traces;
                     
                     const layout = {
                         title: 'Scan Activity Over Time',
                         xaxis: { title: 'Time', tickangle: -45 },
-                        yaxis: { title: 'Count/Size' },
+                        yaxis: { title: 'Scan count' },
+                        yaxis2: {
+                            title: 'Scan size (' + preparedChart.sizeUnit + ')',
+                            overlaying: 'y',
+                            side: 'right',
+                            rangemode: 'tozero'
+                        },
                         hovermode: 'closest',
                         showlegend: true,
                         height: 500

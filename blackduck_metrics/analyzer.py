@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from jinja2 import Template, Undefined
+from plotly.offline import get_plotlyjs
 import json
 from datetime import datetime
 from tqdm import tqdm
@@ -1282,13 +1283,27 @@ def generate_chart_data(dataframes, min_scans=10, skip_detailed=False, max_proje
                     
                 all_data_sorted = all_data.sort_values('hour_parsed')
                 
-                # Helper function to generate time series for a dataset (now uses already sorted data)
-                def generate_time_series_for_data(data_sorted, status_filter=None):
+                def sampled_time_series_hours(data_sorted):
+                    hours = data_sorted['hour'].dropna().drop_duplicates()
+                    selected = set()
+                    subsets = [data_sorted]
+                    for column in ('is_success', 'is_failure'):
+                        if column in data_sorted.columns:
+                            subsets.append(data_sorted[data_sorted[column]])
+                    for subset in subsets:
+                        subset_hours = subset['hour'].dropna().drop_duplicates()
+                        if len(subset_hours) > 100:
+                            subset_hours = subset_hours.iloc[::len(subset_hours) // 100]
+                        selected.update(subset_hours)
+                    return hours[hours.isin(selected)].tolist()
+
+                def generate_time_series_for_data(data_sorted, sampled_hours, status_filter=None):
                     """
                     Generate time series data for charts.
                     
                     Args:
                         data_sorted: Pre-sorted DataFrame
+                        sampled_hours: Shared hours for all status variants
                         status_filter: 'success', 'failed', or None for all scans
                     """
                     # Apply status filter if specified
@@ -1303,44 +1318,36 @@ def generate_chart_data(dataframes, min_scans=10, skip_detailed=False, max_proje
                     series_list = []
                     # Number of scans over time (sum of scanCount per hour)
                     if 'scanCount' in data_sorted.columns:
-                        time_trend = data_sorted.groupby('hour', sort=False)['scanCount'].sum().reset_index(name='count')
+                        time_trend = data_sorted.groupby('hour', sort=False)['scanCount'].sum()
                     else:
-                        time_trend = data_sorted.groupby('hour', sort=False).size().reset_index(name='count')
-                    
-                    # Sample data if too many points (> 100) to reduce HTML size
-                    if len(time_trend) > 100:
-                        # Keep every nth point to get approximately 100 points
-                        step = len(time_trend) // 100
-                        time_trend = time_trend.iloc[::step]
+                        time_trend = data_sorted.groupby('hour', sort=False).size()
+                    time_trend = time_trend.reindex(sampled_hours, fill_value=0)
                     
                     series_list.append({
                         'name': 'Number of Scans Over Time',
-                        'x': time_trend['hour'].tolist(),
-                        'y': time_trend['count'].tolist(),
+                        'x': time_trend.index.tolist(),
+                        'y': time_trend.tolist(),
                         'type': 'scatter'
                     })
                     
                     # Total scan size over time
                     if 'totalScanSize' in data_sorted.columns:
-                        size_trend = data_sorted.groupby('hour', sort=False)['totalScanSize'].sum().reset_index()
-                        
-                        # Sample data if too many points
-                        if len(size_trend) > 100:
-                            step = len(size_trend) // 100
-                            size_trend = size_trend.iloc[::step]
+                        size_trend = data_sorted.groupby('hour', sort=False)['totalScanSize'].sum()
+                        size_trend = size_trend.reindex(sampled_hours, fill_value=0)
                         
                         series_list.append({
                             'name': 'Total Scan Size Over Time',
-                            'x': size_trend['hour'].tolist(),
-                            'y': size_trend['totalScanSize'].tolist(),
+                            'x': size_trend.index.tolist(),
+                            'y': size_trend.tolist(),
                             'type': 'scatter'
                         })
                     return series_list
                 
                 # Generate time series for all data (all, success, failed)
-                charts['time_series'] = generate_time_series_for_data(all_data_sorted)
-                charts['time_series_success'] = generate_time_series_for_data(all_data_sorted, 'success')
-                charts['time_series_failed'] = generate_time_series_for_data(all_data_sorted, 'failed')
+                sampled_hours = sampled_time_series_hours(all_data_sorted)
+                charts['time_series'] = generate_time_series_for_data(all_data_sorted, sampled_hours)
+                charts['time_series_success'] = generate_time_series_for_data(all_data_sorted, sampled_hours, 'success')
+                charts['time_series_failed'] = generate_time_series_for_data(all_data_sorted, sampled_hours, 'failed')
                 
                 # Optimized: Use groupby instead of filtering multiple times
                 available_years = sorted(all_data['year'].unique().tolist())
@@ -1351,9 +1358,10 @@ def generate_chart_data(dataframes, min_scans=10, skip_detailed=False, max_proje
                     year_data_sorted = year_groups.get_group(year)
                     year_key = str(year)
                     charts['time_series_by_year'][year_key] = {}
-                    charts['time_series_by_year'][year_key]['time_series'] = generate_time_series_for_data(year_data_sorted)
-                    charts['time_series_by_year'][year_key]['time_series_success'] = generate_time_series_for_data(year_data_sorted, 'success')
-                    charts['time_series_by_year'][year_key]['time_series_failed'] = generate_time_series_for_data(year_data_sorted, 'failed')
+                    sampled_hours = sampled_time_series_hours(year_data_sorted)
+                    charts['time_series_by_year'][year_key]['time_series'] = generate_time_series_for_data(year_data_sorted, sampled_hours)
+                    charts['time_series_by_year'][year_key]['time_series_success'] = generate_time_series_for_data(year_data_sorted, sampled_hours, 'success')
+                    charts['time_series_by_year'][year_key]['time_series_failed'] = generate_time_series_for_data(year_data_sorted, sampled_hours, 'failed')
                 
                 # Generate time series by project - use groupby to avoid repeated filtering
                 if 'projectName' in all_data.columns:
@@ -2261,6 +2269,7 @@ def generate_html_report(analysis, chart_data, output_path, min_scans=10, analys
         html_content = template.render(
             analysis=simple_analysis,
             chart_data=simple_chart_data,
+            plotly_js=get_plotlyjs(),
             generated_date=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             min_scans=min_scans,
             project_group_name=project_group_name
@@ -2297,6 +2306,7 @@ def generate_html_report(analysis, chart_data, output_path, min_scans=10, analys
     html_content = template.render(
         analysis=analysis,
         chart_data=chart_data,
+        plotly_js=get_plotlyjs(),
         generated_date=datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
         min_scans=min_scans,
         project_group_name=project_group_name

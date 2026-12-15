@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.25] - Unreleased
+
+### Changed
+- Embed Plotly in full and simple reports so charts can load without access to the CDN.
+- Show scan counts and scan sizes on separate axes, with scan sizes always displayed in MB
+  (1 MB = 1,048,576 bytes).
+- Add an always-visible **All Projects** control that clears the project filter without
+  resetting the other filters.
+
+### Fixed
+- Use the same sampled hours for all, successful, and failed scan time series in the
+  aggregate and per-year views, retaining the hours previously sampled for each status.
+  Sampling can still omit peaks.
+
 ## [0.1.23] - 2026-03-24
 
 ### Fixed
